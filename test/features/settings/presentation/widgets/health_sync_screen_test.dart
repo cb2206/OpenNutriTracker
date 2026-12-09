@@ -64,6 +64,10 @@ class _FakeHealthImportRepository extends Fake
 
   @override
   Future<double?> getLatestBodyFatPercent() async => bodyFatPercent;
+
+  /// Off, so the meal-export switch stays out of these import-focused tests.
+  @override
+  bool get supportsNutritionExport => false;
 }
 
 class _FakeImportWorkoutsUsecase extends Fake implements ImportWorkoutsUsecase {

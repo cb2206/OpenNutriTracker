@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/data/repository/health_import_repository.dart';
 import 'package:opennutritracker/core/domain/entity/config_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/export_intake_to_health_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
@@ -81,6 +82,11 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
 
   bool _importEnabled = false;
 
+  /// Whether logged meals are written to the health store. Only offered where
+  /// the store takes them ([_canExportNutrition]).
+  bool _exportEnabled = false;
+  bool _canExportNutrition = false;
+
   /// The stored credit, null until the user opts in. Kept apart from
   /// [_multiplier] so the enable flow knows whether to seed a suggestion.
   double? _storedMultiplier;
@@ -99,12 +105,15 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
   }
 
   Future<void> _load() async {
-    final isAvailable = await locator<HealthImportRepository>().isAvailable();
+    final healthRepository = locator<HealthImportRepository>();
+    final isAvailable = await healthRepository.isAvailable();
     final config = await locator<GetConfigUsecase>().getConfig();
     if (!mounted) return;
     setState(() {
       _isAvailable = isAvailable;
       _importEnabled = config.healthImportEnabled;
+      _canExportNutrition = healthRepository.supportsNutritionExport;
+      _exportEnabled = config.healthNutritionExportEnabled;
       _storedMultiplier = config.healthWorkoutKcalMultiplier;
       _multiplier = config.effectiveHealthWorkoutKcalMultiplier;
       _lastImportAt = config.healthLastImportAt;
@@ -192,6 +201,43 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
       setState(() => _importEnabled = false);
       _showMessage(
         S.of(context).healthSyncPermissionDeniedLabel(healthPlatformName),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Switches writing meals to the health store on or off. Off asks nothing
+  /// and deletes nothing: what was written stays in Health, as it would for
+  /// any app the user stops sharing with.
+  Future<void> _onNutritionExportChanged(bool enabled) async {
+    if (!enabled) {
+      setState(() => _exportEnabled = false);
+      await locator<SettingsBloc>().setHealthNutritionExportEnabled(false);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final granted = await locator<HealthImportRepository>()
+          .requestNutritionWritePermissions();
+      if (!mounted) return;
+      if (!granted) {
+        setState(() => _exportEnabled = false);
+        _showMessage(
+          S.of(context).healthNutritionExportDeniedLabel(healthPlatformName),
+        );
+        return;
+      }
+      await locator<SettingsBloc>().setHealthNutritionExportEnabled(true);
+      if (!mounted) return;
+      setState(() => _exportEnabled = true);
+      await locator<ExportIntakeToHealthUsecase>().backfill();
+    } catch (error, stackTrace) {
+      _log.warning('Enabling meal export failed', error, stackTrace);
+      if (!mounted) return;
+      setState(() => _exportEnabled = false);
+      _showMessage(
+        S.of(context).healthNutritionExportDeniedLabel(healthPlatformName),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -364,6 +410,26 @@ class _HealthSyncScreenState extends State<HealthSyncScreen> {
                     onTap: _onImportNowPressed,
                   ),
                 ),
+                if (_canExportNutrition)
+                  Semantics(
+                    identifier: 'health-sync-nutrition-export',
+                    child: SwitchListTile(
+                      secondary: const Icon(Icons.restaurant_rounded),
+                      title: Text(
+                        s.healthNutritionExportLabel(healthPlatformName),
+                      ),
+                      subtitle: Text(
+                        s.healthNutritionExportSubtitle(
+                          healthPlatformName,
+                          ExportIntakeToHealthUsecase.backfillDays,
+                        ),
+                      ),
+                      value: _exportEnabled,
+                      onChanged: _isAvailable && !_busy
+                          ? _onNutritionExportChanged
+                          : null,
+                    ),
+                  ),
                 // Health Connect can send the user straight here to ask what
                 // the app wants their data for (#927), and the policy is the
                 // rest of that answer. Reachable from settings too, but a

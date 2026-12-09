@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/data/data_source/health/external_workout.dart';
+import 'package:opennutritracker/core/data/data_source/health/health_meal.dart';
 import 'package:opennutritracker/core/data/data_source/health/health_service.dart';
 
 /// The [HealthService] used when there is no health store to talk to —
@@ -24,4 +25,16 @@ class NoopHealthService implements HealthService {
 
   @override
   Future<double?> readLatestBodyFatPercent() async => null;
+
+  @override
+  bool get supportsNutritionExport => false;
+
+  @override
+  Future<bool> requestNutritionWritePermissions() async => false;
+
+  @override
+  Future<void> writeMeal(HealthMeal meal) async {}
+
+  @override
+  Future<void> deleteMealsAt(DateTime at) async {}
 }

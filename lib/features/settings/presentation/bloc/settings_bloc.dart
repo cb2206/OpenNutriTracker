@@ -122,6 +122,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     _addConfigUsecase.setConfigShowActivityTracking(showActivityTracking);
   }
 
+  Future<void> setHealthNutritionExportEnabled(bool enabled) {
+    return _addConfigUsecase.setConfigHealthNutritionExportEnabled(enabled);
+  }
+
   Future<void> setHealthImportEnabled(bool enabled) {
     return _addConfigUsecase.setConfigHealthImportEnabled(enabled);
   }

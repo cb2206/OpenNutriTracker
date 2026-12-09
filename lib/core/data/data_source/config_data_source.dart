@@ -63,6 +63,8 @@ class ConfigDataSource {
       merged.healthLastImportAt = profile.healthLastImportAt;
       merged.healthDeletedExternalIds = profile.healthDeletedExternalIds;
       merged.healthDeletedWorkouts = profile.healthDeletedWorkouts;
+      merged.healthNutritionExportEnabled =
+          profile.healthNutritionExportEnabled;
       merged.trackedDaysOffsetMinutes = profile.trackedDaysOffsetMinutes;
     } else {
       // Explicitly clear personal fields so they don't leak from the
@@ -80,6 +82,7 @@ class ConfigDataSource {
       merged.healthLastImportAt = null;
       merged.healthDeletedExternalIds = null;
       merged.healthDeletedWorkouts = null;
+      merged.healthNutritionExportEnabled = null;
       merged.trackedDaysOffsetMinutes = null;
     }
     return merged;
@@ -426,6 +429,10 @@ class ConfigDataSource {
 
   Future<void> setConfigHealthImportEnabled(bool enabled) async {
     await _update((c) => c.healthImportEnabled = enabled);
+  }
+
+  Future<void> setConfigHealthNutritionExportEnabled(bool enabled) async {
+    await _update((c) => c.healthNutritionExportEnabled = enabled);
   }
 
   Future<void> setConfigHealthWorkoutKcalMultiplier(double multiplier) async {

@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:opennutritracker/core/data/data_source/health/external_workout.dart';
 import 'package:opennutritracker/core/data/data_source/health/health_connect_workout_reader.dart';
+import 'package:opennutritracker/core/data/data_source/health/health_meal.dart';
 import 'package:opennutritracker/core/data/data_source/health/health_service.dart';
 
 /// Which platform's health store rules apply.
@@ -305,6 +306,87 @@ class HealthPackageService implements HealthService {
     if (value is! NumericHealthValue) return null;
     return _bodyFatAsPercent(value.numericValue.toDouble());
   }
+
+  /// The dietary types a meal is written as. A HealthKit food correlation
+  /// needs no grant of its own — only the samples inside it do — so these
+  /// four are the whole write request, rather than the plugin's NUTRITION
+  /// shorthand, which expands to every nutrient HealthKit knows.
+  static const _nutritionWriteTypes = [
+    HealthDataType.DIETARY_ENERGY_CONSUMED,
+    HealthDataType.DIETARY_CARBS_CONSUMED,
+    HealthDataType.DIETARY_PROTEIN_CONSUMED,
+    HealthDataType.DIETARY_FATS_CONSUMED,
+  ];
+
+  /// A meal is written at a single instant, so the delete window only has to
+  /// cover that instant. HealthKit matches on start time (strict start), and
+  /// a window of one millisecond cannot reach a neighbouring meal logged for
+  /// a different time.
+  static const _mealDeleteWindow = Duration(milliseconds: 1);
+
+  @override
+  bool get supportsNutritionExport => _platform == HealthTargetPlatform.ios;
+
+  @override
+  Future<bool> requestNutritionWritePermissions() async {
+    if (!supportsNutritionExport) return false;
+    final granted = await _health.requestAuthorization(
+      _nutritionWriteTypes,
+      permissions: List.filled(
+        _nutritionWriteTypes.length,
+        HealthDataAccess.WRITE,
+      ),
+    );
+    if (!granted) return false;
+    // Unlike read grants, HealthKit does report write grants, so a user who
+    // switched energy off in the sheet is caught here rather than on the
+    // first silent failure.
+    return await _health.hasPermissions(
+          _nutritionWriteTypes,
+          permissions: List.filled(
+            _nutritionWriteTypes.length,
+            HealthDataAccess.WRITE,
+          ),
+        ) !=
+        false;
+  }
+
+  @override
+  Future<void> writeMeal(HealthMeal meal) async {
+    if (!supportsNutritionExport) return;
+    final ok = await _health.writeMeal(
+      mealType: _mealTypeOf(meal.slot),
+      startTime: meal.at,
+      endTime: meal.at,
+      name: meal.name,
+      caloriesConsumed: meal.kcal,
+      carbohydrates: meal.carbsGram,
+      protein: meal.proteinGram,
+      fatTotal: meal.fatGram,
+    );
+    if (!ok) {
+      throw StateError('Apple Health refused the meal write');
+    }
+  }
+
+  @override
+  Future<void> deleteMealsAt(DateTime at) async {
+    if (!supportsNutritionExport) return;
+    final end = at.add(_mealDeleteWindow);
+    // The correlation and its samples are separate objects in HealthKit;
+    // removing the samples too keeps the day's totals right even where the
+    // store leaves them behind when their correlation goes.
+    for (final type in [HealthDataType.NUTRITION, ..._nutritionWriteTypes]) {
+      await _health.delete(type: type, startTime: at, endTime: end);
+    }
+  }
+
+  static MealType _mealTypeOf(HealthMealSlot slot) => switch (slot) {
+    HealthMealSlot.breakfast => MealType.BREAKFAST,
+    HealthMealSlot.lunch => MealType.LUNCH,
+    HealthMealSlot.dinner => MealType.DINNER,
+    HealthMealSlot.snack => MealType.SNACK,
+  };
 
   /// Both platform bridges report workout energy in kilocalories, but the
   /// unit travels with the value, so honour it rather than assuming. An

@@ -1,4 +1,5 @@
 import 'package:opennutritracker/core/data/data_source/health/external_workout.dart';
+import 'package:opennutritracker/core/data/data_source/health/health_meal.dart';
 import 'package:opennutritracker/core/data/data_source/health/health_service.dart';
 
 /// Repository over the platform health store.
@@ -24,4 +25,15 @@ class HealthImportRepository {
 
   Future<double?> getLatestBodyFatPercent() async =>
       await _healthService.readLatestBodyFatPercent();
+
+  bool get supportsNutritionExport => _healthService.supportsNutritionExport;
+
+  Future<bool> requestNutritionWritePermissions() async =>
+      await _healthService.requestNutritionWritePermissions();
+
+  Future<void> writeMeal(HealthMeal meal) async =>
+      await _healthService.writeMeal(meal);
+
+  Future<void> deleteMealsAt(DateTime at) async =>
+      await _healthService.deleteMealsAt(at);
 }
