@@ -10,12 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// rejects the upload — which is how 2.1.0's first release attempt failed,
 /// after every other job had passed.
 ///
-/// **`NSHealthUpdateUsageDescription` is required even though the app never
-/// writes to Health.** Apple's check is static: the `health` plugin links
-/// HealthKit's write APIs, and its own error says that "while your app might
-/// not use these APIs, a purpose string is still required". So the absence of
-/// a write call is not a reason to drop this key — it is the reason the key
-/// needs a comment explaining itself.
+/// **`NSHealthUpdateUsageDescription` is required.** Apple's check is
+/// static: the `health` plugin links HealthKit's write APIs. The app writes
+/// meals to Health when the user opts in (Settings → Apple Health → Write
+/// meals), so the string describes that.
 void main() {
   final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
 
@@ -33,25 +31,26 @@ void main() {
 
     // The one that was missing. Apple rejects the upload without it, and the
     // rejection arrives only after a full build, sign and package cycle.
-    test('the write string is present, despite the app never writing', () {
+    test('the write string is present', () {
       expect(
         valueFor('NSHealthUpdateUsageDescription'),
         isNotNull,
-        reason: 'altool rejects the build with error 90683 without this key, '
-            'even though no write call exists anywhere in lib/',
+        reason: 'altool rejects the build with error 90683 without this key',
       );
     });
 
-    // A write string that claimed the app writes data would contradict both
-    // the read string beside it and the in-app disclosure (#926), which tell
-    // the user nothing is written back.
-    test('the write string does not claim the app writes to Health', () {
-      final update = valueFor('NSHealthUpdateUsageDescription')!;
+    // The app now writes to Health, but only meals, and only after the user
+    // switches "Write meals to Apple Health" on. The string has to say both,
+    // so it cannot be read as the app writing on its own (#926).
+    test('the write string says what is written, and only on opt-in', () {
+      final update = valueFor('NSHealthUpdateUsageDescription')!.toLowerCase();
+      expect(update, contains('meals'));
       expect(
-        update.toLowerCase(),
-        contains('does not write'),
-        reason: 'the read string and the #926 disclosure both promise nothing '
-            'is written back; this must not contradict them',
+        update,
+        contains('nothing is written unless you switch this on'),
+        reason:
+            'writing is opt-in; the string must not read as if the app '
+            'writes to Health by default',
       );
     });
   });

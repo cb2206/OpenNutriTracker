@@ -214,6 +214,10 @@ class ConfigRepository {
     await _configDataSource.setConfigFoodSourceToggles(toggles);
   }
 
+  Future<void> setConfigHealthNutritionExportEnabled(bool enabled) async {
+    await _configDataSource.setConfigHealthNutritionExportEnabled(enabled);
+  }
+
   Future<void> setConfigHealthImportEnabled(bool enabled) async {
     await _configDataSource.setConfigHealthImportEnabled(enabled);
   }

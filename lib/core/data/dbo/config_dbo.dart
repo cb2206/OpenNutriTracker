@@ -220,6 +220,14 @@ class ConfigDBO extends HiveObject {
   // (`DeleteAllUserDataUsecase`). Null means no tip.
   @HiveField(42)
   bool? hasLeftTip;
+  // Opt-in: write each logged meal's energy and macros to Apple Health, so
+  // other apps reading Health (coaching, trend apps) see what was eaten.
+  // iOS only — Health Connect is not asked for write access (see
+  // `HealthPackageService`). Per-profile, like [healthImportEnabled]: it is
+  // the profile's diary that is written. Null means never enabled, which
+  // reads as off.
+  @HiveField(43)
+  bool? healthNutritionExportEnabled;
 
   ConfigDBO(
     this.hasAcceptedDisclaimer,
@@ -262,6 +270,7 @@ class ConfigDBO extends HiveObject {
     this.trackedDaysOffsetMinutes,
     this.localeSyncSeeded,
     this.hasLeftTip,
+    this.healthNutritionExportEnabled,
   });
 
   factory ConfigDBO.empty() =>
